@@ -254,13 +254,16 @@ classdef sleepScoring_iEEG < handle
             
             sleep_score_vec = zeros(1,length(data));
             
-            sleep_score_vec(1:T(1)*obj.samplingRate) = pointsPassedSleepThresh(1);
+            % edit to account for spectrogram T returning center times of bin, not edges
+
+            T_ends = T + (obj.scoringEpochDuration/2);
+            sleep_score_vec(1:T_ends(1)*obj.samplingRate) = pointsPassedSleepThresh(1);
             
-            for iEpoch = 2:length(T)
+            for iEpoch = 2:length(T_ends)
                 if(pointsPassedSleepThresh(iEpoch))
-                    sleep_score_vec(T(iEpoch-1)*obj.samplingRate+1:T(iEpoch)*obj.samplingRate) = obj.NREM_CODE;
+                    sleep_score_vec(T_ends(iEpoch-1)*obj.samplingRate+1:T_ends(iEpoch)*obj.samplingRate) = obj.NREM_CODE;
                 elseif pointsPassedREMThresh(iEpoch)
-                    sleep_score_vec(T(iEpoch-1)*obj.samplingRate+1:T(iEpoch)*obj.samplingRate) = obj.REM_CODE;
+                    sleep_score_vec(T_ends(iEpoch-1)*obj.samplingRate+1:T_ends(iEpoch)*obj.samplingRate) = obj.REM_CODE;
                 end
             end
             
