@@ -429,7 +429,7 @@ classdef sleepScoring_iEEG < handle
                     NOVERLAP = min(400,WIN/2);
                     [pxx1, f1] = pwelch(a_data,WIN,NOVERLAP,freq,obj.samplingRate);
                     SLEEP_properties{ii_a}.pxx1 = pxx1;
-                    SLEEP_properties{ii_a}.pxx1 = f1;
+                    SLEEP_properties{ii_a}.f1 = f1;
                     
                     hold on
                     if ii_a == 1
