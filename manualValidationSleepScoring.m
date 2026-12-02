@@ -28,16 +28,23 @@ plot(T(logical(pointsPassedREMThresh)),18,'.k','markersize',msz)
 answer = input('add a new NREM session?(Y/N)','s');
 while strcmpi(answer,'Y')
     [x,y] = ginput(2);
+    % handle OOB
+    if x(1)<0
+        x(1)=0;
+    end
+    if x(2) > T(end)
+        x(2)=T(end);
+    end
     line(x(1)*ones(1,2),YLIM,'color','r')
     line(x(2)*ones(1,2),YLIM,'color','g')
-    
+
     answer = input('mark between lines as NREM ?(Y/N)','s');
     if strcmpi(answer,'Y')
         [~, ind1] = min( abs(T-x(1)));
         [~, ind2] = min( abs(T-x(2)));
         pointsPassedSleepThresh(ind1:ind2) = obj.NREM_CODE;
         pointsPassedREMThresh(ind1:ind2) = 0;
-        sleep_score_vec(floor(x(1)*obj.samplingRate):floor(x(2)*obj.samplingRate)) = obj.NREM_CODE;
+        sleep_score_vec(max(1,floor(x(1)*obj.samplingRate)):floor(x(2)*obj.samplingRate)) = obj.NREM_CODE;
     end
     answer = input('add an additonal new NREM session?(Y/N)','s');
     
@@ -47,6 +54,13 @@ end
 answer = input('erase an existing session?(Y/N)','s');
 while strcmpi(answer,'Y')
     [x,y] = ginput(2);
+    % handle OOB
+    if x(1)<0
+        x(1)=0;
+    end
+    if x(2) > T(end)
+        x(2)=T(end);
+    end
     line(x(1)*ones(1,2),YLIM,'color','r')
     line(x(2)*ones(1,2),YLIM,'color','g')
     pause
@@ -56,20 +70,31 @@ while strcmpi(answer,'Y')
          [~, ind2] = min( abs(T-x(2)));
         pointsPassedREMThresh(ind1:ind2) = 0;
         pointsPassedSleepThresh(ind1:ind2) = 0;
-        sleep_score_vec(floor(x(1)*obj.samplingRate):floor(x(2)*obj.samplingRate)) = 0;
+        sleep_score_vec(max(1,floor(x(1)*obj.samplingRate)):floor(x(2)*obj.samplingRate)) = 0;
       
     end
     answer = input('remove additional scoring between lines ?(Y/N)','s');
     
 end
 
+% invalidEpochs is not saved in sleepScore files from before NaN handling was added
+if ~exist('invalidEpochs','var')
+    invalidEpochs = false(1,length(T));
+end
+
+% account for spectrogram T returning center times of bin, not edges
+T_ends = T + (obj.scoringEpochDuration/2);
 sleep_score_vec = zeros(1,length(data));
-sleep_score_vec(1:T(1)*obj.samplingRate) = pointsPassedSleepThresh(1);
-for iEpoch = 2:length(T)
+sleep_score_vec(1:T_ends(1)*obj.samplingRate) = pointsPassedSleepThresh(1);
+for iEpoch = 2:length(T_ends)
+    % Skip invalid epochs (leave as 0 = unscored)
+    if iEpoch <= length(invalidEpochs) && invalidEpochs(iEpoch)
+        continue;
+    end
     if(pointsPassedSleepThresh(iEpoch))
-        sleep_score_vec(T(iEpoch-1)*obj.samplingRate+1:T(iEpoch)*obj.samplingRate) = obj.NREM_CODE;
+        sleep_score_vec(T_ends(iEpoch-1)*obj.samplingRate+1:T_ends(iEpoch)*obj.samplingRate) = obj.NREM_CODE;
     elseif pointsPassedREMThresh(iEpoch)
-        sleep_score_vec(T(iEpoch-1)*obj.samplingRate+1:T(iEpoch)*obj.samplingRate) = obj.REM_CODE;
+        sleep_score_vec(T_ends(iEpoch-1)*obj.samplingRate+1:T_ends(iEpoch)*obj.samplingRate) = obj.REM_CODE;
     end
 end
             
@@ -85,7 +110,7 @@ else
     error('host not identified')
 end
 
-figure_name_out = sprintf('manualVAlidatedSleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
+figure_name_out = sprintf('manualValidatedSleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
 figure('Name', figure_name_out,'NumberTitle','off');
 set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 21 30]); % this size is the maximal to fit on an A4 paper when printing to PDF
 set(gcf,'PaperOrientation','portrait');
