@@ -287,7 +287,7 @@ classdef sleepScoring_iEEG < handle
                         disp(sprintf('removing ind %d',nextInd))
                         data_merge(nextInd:nextInd+2) = 0;
                     end
-                    nextInd = find(pointsPassedSleepThresh(endCurrEvent+1:end),1,'first')+endCurrEvent;
+                    nextInd = find(data_merge(endCurrEvent+1:end),1,'first')+endCurrEvent;
                     
                     % deal with last indice:
                     if nextInd > length(diffStartEnd)
