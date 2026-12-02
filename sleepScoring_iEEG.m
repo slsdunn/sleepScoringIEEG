@@ -109,7 +109,7 @@ classdef sleepScoring_iEEG < handle
             line(get(gca,'xlim'),thSleepInclusion*fitToWin1*ones(1,2),'color','k','linewidth',3)
             line(get(gca,'xlim'),thREMInclusion*fitToWin1*ones(1,2),'color','k','linewidth',3)
             
-            xlabel('ms')
+            xlabel('seconds')
             ylabel('F(Hz)')
             XLIM = get(gca,'xlim');
             YLIM = get(gca,'xlim');
