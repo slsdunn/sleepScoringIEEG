@@ -287,7 +287,7 @@ classdef sleepScoring_iEEG < handle
                         disp(sprintf('removing ind %d',nextInd))
                         data_merge(nextInd:nextInd+2) = 0;
                     end
-                    nextInd = find(pointsPassedSleepThresh(endCurrEvent+1:end),1,'first')+endCurrEvent;
+                    nextInd = find(data_merge(endCurrEvent+1:end),1,'first')+endCurrEvent;
                     
                     % deal with last indice:
                     if nextInd > length(diffStartEnd)
@@ -429,7 +429,7 @@ classdef sleepScoring_iEEG < handle
                     NOVERLAP = min(400,WIN/2);
                     [pxx1, f1] = pwelch(a_data,WIN,NOVERLAP,freq,obj.samplingRate);
                     SLEEP_properties{ii_a}.pxx1 = pxx1;
-                    SLEEP_properties{ii_a}.pxx1 = f1;
+                    SLEEP_properties{ii_a}.f1 = f1;
                     
                     hold on
                     if ii_a == 1
