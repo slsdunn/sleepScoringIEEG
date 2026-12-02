@@ -103,15 +103,14 @@ save(sprintf('sleepScore_manualValidated_%s_%d_%s',header.id,header.experimentNu
     'header','sleep_score_vec','obj','P_delta','pointsPassedSleepThresh','pointsPassedREMThresh')
 
 % Plot final figures
-[~, hostname]= system('hostname');
-if strfind(hostname, 'cns-cdkngw2')
-    figure_folder = 'E:\Data_p\ClosedLoopDataset\sleepScoring';
+if isempty(obj.figureFolder)
+    figure_folder = pwd;
 else
-    error('host not identified')
+    figure_folder = obj.figureFolder;
 end
 
 figure_name_out = sprintf('manualValidatedSleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
-figure('Name', figure_name_out,'NumberTitle','off');
+hFig = figure('Name', figure_name_out,'NumberTitle','off');
 set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 21 30]); % this size is the maximal to fit on an A4 paper when printing to PDF
 set(gcf,'PaperOrientation','portrait');
 set(gcf,'Units','centimeters','Position', get(gcf,'paperPosition')+[1 1 0 0]);
@@ -223,6 +222,6 @@ text(0,0.5,sprintf('NREM = %2.2f%%',100*sum(sleep_score_vec == obj.NREM_CODE)/(e
 text(0,0.4,sprintf('REM = ~%2.2f%%',100*sum(sleep_score_vec == obj.REM_CODE)/(endInd-startInd)))
 axis off
 
-PrintActiveFigs(figure_folder)
+print(hFig, fullfile(figure_folder, figure_name_out), '-dpng');
 
 end

@@ -18,6 +18,7 @@ classdef sleepScoring_iEEG < handle
         minDistBetweenEvents = 60; % sec
         
         PLOT_FIG = 1;
+        figureFolder = ''; % where PLOT_FIG figures and stats are saved (empty = current folder)
         scaling_factor_delta_log = 2*10^-4 ; % Additive Factor to be used when computing the Spectrogram on a log scale
         useClustering_for_scoring = 0; % this should be used for naps w/o REM sleep
         
@@ -129,7 +130,7 @@ classdef sleepScoring_iEEG < handle
             P_sp(invalidEpochs(1:validLength)) = NaN;
 
             figure_name_out = sprintf('sleepScore_process_%s_E%d_%s',header.id,header.experimentNum, LocalHeader.origName);
-            figure('Name', figure_name_out,'NumberTitle','off');
+            hFigProcess = figure('Name', figure_name_out,'NumberTitle','off');
             set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 25 35]); % this size is the maximal to fit on an A4 paper when printing to PDF
             set(gcf,'PaperOrientation','portrait');
             set(gcf,'Units','centimeters','Position', get(gcf,'paperPosition')+[1 1 0 0]);
@@ -333,15 +334,14 @@ classdef sleepScoring_iEEG < handle
             
             if obj.PLOT_FIG
                 
-                [~, hostname]= system('hostname');
-                if strfind(hostname, 'cns-cdkngw2')
-                    figure_folder = 'E:\Data_p\ClosedLoopDataset\sleepScoring';
+                if isempty(obj.figureFolder)
+                    figure_folder = pwd;
                 else
-                    error('host not identified')
+                    figure_folder = obj.figureFolder;
                 end
-                
+
                 figure_name_out = sprintf('sleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
-                figure('Name', figure_name_out,'NumberTitle','off');
+                hFigScore = figure('Name', figure_name_out,'NumberTitle','off');
                 set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 21 30]); % this size is the maximal to fit on an A4 paper when printing to PDF
                 set(gcf,'PaperOrientation','portrait');
                 set(gcf,'Units','centimeters','Position', get(gcf,'paperPosition')+[1 1 0 0]);
@@ -465,7 +465,8 @@ classdef sleepScoring_iEEG < handle
                 
                 filename = sprintf('sleepScore_%s_E%d_%s_ch%d_stats',header.id,header.experimentNum,LocalHeader.origName,LocalHeader.channel_id);
                 save(fullfile(figure_folder,filename),'SLEEP_properties_IDX','SLEEP_properties');
-                PrintActiveFigs(figure_folder)
+                print(hFigProcess, fullfile(figure_folder, get(hFigProcess,'Name')), '-dpng');
+                print(hFigScore, fullfile(figure_folder, get(hFigScore,'Name')), '-dpng');
             end
             
         end
