@@ -18,7 +18,7 @@ classdef sleepScoring_iEEG < handle
         minDistBetweenEvents = 60; % sec
         
         PLOT_FIG = 1;
-        figureFolder = ''; % where PLOT_FIG figures and stats are saved (empty = current folder)
+        figureFolder = ''; % where PLOT_FIG figures and stats are saved (empty = outputFolder if given, else current folder)
         scaling_factor_delta_log = 2*10^-4 ; % Additive Factor to be used when computing the Spectrogram on a log scale
         useClustering_for_scoring = 0; % this should be used for naps w/o REM sleep
         
@@ -32,7 +32,28 @@ classdef sleepScoring_iEEG < handle
     
     methods
         
-        function [sleep_score_vec] = evaluateDelta(obj,data, LocalHeader, header)
+        function [sleep_score_vec] = evaluateDelta(obj,data, LocalHeader, header, outputFolder, fileStem)
+            % outputFolder, fileStem (optional) - save sleepScore_<fileStem>.mat
+            % and figures to outputFolder. fileStem defaults to
+            % LocalHeader.origName. If outputFolder is not given, files are
+            % named from header and saved to the current folder.
+
+            useStem = nargin >= 5 && ~isempty(outputFolder);
+            if useStem
+                if nargin < 6 || isempty(fileStem)
+                    fileStem = LocalHeader.origName;
+                end
+                if ~exist(outputFolder,'dir')
+                    mkdir(outputFolder);
+                end
+                sleepScoreFile = fullfile(outputFolder, sprintf('sleepScore_%s',fileStem));
+                processFigName = sprintf('sleepScore_process_%s',fileStem);
+                scoreFigName = sprintf('sleepScore_%s',fileStem);
+            else
+                sleepScoreFile = sprintf('sleepScore_%s_%d_%s',header.id,header.experimentNum,LocalHeader.origName);
+                processFigName = sprintf('sleepScore_process_%s_E%d_%s',header.id,header.experimentNum, LocalHeader.origName);
+                scoreFigName = sprintf('sleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
+            end
 
             % SD edit NaN handling - noisy segments are now set to NaN
 
@@ -129,8 +150,7 @@ classdef sleepScoring_iEEG < handle
             P_sp = movsum(sum(P(relevantSpIndices,:)),5);
             P_sp(invalidEpochs(1:validLength)) = NaN;
 
-            figure_name_out = sprintf('sleepScore_process_%s_E%d_%s',header.id,header.experimentNum, LocalHeader.origName);
-            hFigProcess = figure('Name', figure_name_out,'NumberTitle','off');
+            hFigProcess = figure('Name', processFigName,'NumberTitle','off');
             set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 25 35]); % this size is the maximal to fit on an A4 paper when printing to PDF
             set(gcf,'PaperOrientation','portrait');
             set(gcf,'Units','centimeters','Position', get(gcf,'paperPosition')+[1 1 0 0]);
@@ -329,19 +349,20 @@ classdef sleepScoring_iEEG < handle
                 end
             end
             
-            save(sprintf('sleepScore_%s_%d_%s',header.id,header.experimentNum,LocalHeader.origName),...
+            save(sleepScoreFile,...
                 'T','F','P2','header','sleep_score_vec','obj','P_delta','pointsPassedSleepThresh','pointsPassedREMThresh','invalidEpochs','nanPercPerEpoch')
-            
+
             if obj.PLOT_FIG
-                
-                if isempty(obj.figureFolder)
-                    figure_folder = pwd;
-                else
+
+                if ~isempty(obj.figureFolder)
                     figure_folder = obj.figureFolder;
+                elseif useStem
+                    figure_folder = outputFolder;
+                else
+                    figure_folder = pwd;
                 end
 
-                figure_name_out = sprintf('sleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
-                hFigScore = figure('Name', figure_name_out,'NumberTitle','off');
+                hFigScore = figure('Name', scoreFigName,'NumberTitle','off');
                 set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 21 30]); % this size is the maximal to fit on an A4 paper when printing to PDF
                 set(gcf,'PaperOrientation','portrait');
                 set(gcf,'Units','centimeters','Position', get(gcf,'paperPosition')+[1 1 0 0]);
@@ -463,7 +484,11 @@ classdef sleepScoring_iEEG < handle
                 text(0,0.4,sprintf('REM = ~%2.2f%%',SLEEP_properties_stats.STATS(IDX.REM_length_min)))
                 axis off
                 
-                filename = sprintf('sleepScore_%s_E%d_%s_ch%d_stats',header.id,header.experimentNum,LocalHeader.origName,LocalHeader.channel_id);
+                if useStem
+                    filename = sprintf('sleepScore_%s_stats',fileStem);
+                else
+                    filename = sprintf('sleepScore_%s_E%d_%s_ch%d_stats',header.id,header.experimentNum,LocalHeader.origName,LocalHeader.channel_id);
+                end
                 save(fullfile(figure_folder,filename),'SLEEP_properties_IDX','SLEEP_properties');
                 print(hFigProcess, fullfile(figure_folder, get(hFigProcess,'Name')), '-dpng');
                 print(hFigScore, fullfile(figure_folder, get(hFigScore,'Name')), '-dpng');

@@ -1,9 +1,26 @@
 %% Manually edit sleep scored vector
-function manualValidationSleepScoring(data, LocalHeader,header)
+function manualValidationSleepScoring(data, LocalHeader,header, outputFolder, fileStem)
+% outputFolder, fileStem (optional) - load sleepScore_<fileStem>.mat from, and
+% save sleepScore_manualValidated_<fileStem>.mat and figure to, outputFolder.
+% fileStem defaults to LocalHeader.origName. If outputFolder is not given,
+% files are named from header and loaded from/saved to the current folder.
 
-load(sprintf('sleepScore_%s_%d_%s',header.id,header.experimentNum,LocalHeader.origName))
+useStem = nargin >= 4 && ~isempty(outputFolder);
+if useStem
+    if nargin < 5 || isempty(fileStem)
+        fileStem = LocalHeader.origName;
+    end
+    load(fullfile(outputFolder, sprintf('sleepScore_%s',fileStem)))
+    validatedFile = fullfile(outputFolder, sprintf('sleepScore_manualValidated_%s',fileStem));
+    figure_name_out = sprintf('sleepScore_%s',fileStem);
+    finalFigName = sprintf('sleepScore_manualValidated_%s',fileStem);
+else
+    load(sprintf('sleepScore_%s_%d_%s',header.id,header.experimentNum,LocalHeader.origName))
+    validatedFile = sprintf('sleepScore_manualValidated_%s_%d_%s',header.id,header.experimentNum,LocalHeader.origName);
+    figure_name_out = sprintf('sleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
+    finalFigName = sprintf('manualValidatedSleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
+end
 
-figure_name_out = sprintf('sleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
 figure('Name', figure_name_out,'NumberTitle','off');
 set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 21 30]); % this size is the maximal to fit on an A4 paper when printing to PDF
 set(gcf,'PaperOrientation','portrait');
@@ -99,17 +116,19 @@ for iEpoch = 2:length(T_ends)
 end
             
             
-save(sprintf('sleepScore_manualValidated_%s_%d_%s',header.id,header.experimentNum,LocalHeader.origName),...
+save(validatedFile,...
     'header','sleep_score_vec','obj','P_delta','pointsPassedSleepThresh','pointsPassedREMThresh')
 
 % Plot final figures
-if isempty(obj.figureFolder)
-    figure_folder = pwd;
-else
+if ~isempty(obj.figureFolder)
     figure_folder = obj.figureFolder;
+elseif useStem
+    figure_folder = outputFolder;
+else
+    figure_folder = pwd;
 end
 
-figure_name_out = sprintf('manualValidatedSleepScore_%s_E%d_%s',header.id,header.experimentNum,LocalHeader.origName);
+figure_name_out = finalFigName;
 hFig = figure('Name', figure_name_out,'NumberTitle','off');
 set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 21 30]); % this size is the maximal to fit on an A4 paper when printing to PDF
 set(gcf,'PaperOrientation','portrait');
