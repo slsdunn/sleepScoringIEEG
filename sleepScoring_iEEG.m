@@ -294,9 +294,12 @@ classdef sleepScoring_iEEG < handle
                         data_merge(nextInd) = 0;
                         nextInd = [];
                     end
-                    
+
                 end
-                
+
+                % Re-zero invalid epochs in case merging bridged across them
+                data_merge(invalidEpochs(1:validLength)) = 0;
+
                 if ii_a == 1
                     pointsPassedSleepThresh = data_merge;
                 elseif ii_a == 2
