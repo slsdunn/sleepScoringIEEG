@@ -32,14 +32,19 @@ classdef sleepScoring_iEEG < handle
     methods
         
         function [sleep_score_vec] = evaluateDelta(obj,data, LocalHeader, header)
-            data(isnan(data)) = 0;
-            
+
+            % SD edit NaN handling - noisy segments are now set to NaN
+
             %% remove extremely noisy data segments (like around stimulation
             % that shift the power to higher frequencies)
             if obj.EXTREME_NOISE
                 timeWin = 10*obj.samplingRate;
                 dataL = size(data,2);
-                nTimeWins = floor(size(data,2)/timeWin);
+                if dataL==1
+                    dataL=size(data,1);
+                    disp('Warning data size returned 1 so trying other dimension')
+                end
+                nTimeWins = floor(dataL/timeWin);
                 dataLmin = dataL/obj.samplingRate/60;
                 
                 for iTimeWin=1:nTimeWins
@@ -57,37 +62,72 @@ classdef sleepScoring_iEEG < handle
                 for iTimeWin=1:nTimeWins
                     normsTimeWin(1,iTimeWin) = sqrt(nansum(data((iTimeWin-1)*timeWin+1:iTimeWin*timeWin).^2));
                     if normsTimeWin(1,iTimeWin)  > medStd
-                        data((iTimeWin-1)*timeWin+1:iTimeWin*timeWin) = 0;
+                        data((iTimeWin-1)*timeWin+1:iTimeWin*timeWin) = NaN;
                     end
                 end
             end
             %%
-            
+
+            % Identify NaN-contaminated epochs before replacing NaN
             window = obj.scoringEpochDuration*obj.samplingRate;
+            nEpochs = floor(length(data) / window);
+            nanPercPerEpoch = zeros(1, nEpochs);
+            for iEpoch = 1:nEpochs
+                epochStart = (iEpoch-1)*window + 1;
+                epochEnd = min(iEpoch*window, length(data));
+                epochData = data(epochStart:epochEnd);
+                nanPercPerEpoch(iEpoch) = sum(isnan(epochData)) / length(epochData);
+            end
+
+            % Define invalid epochs (>50% NaN)
+            nanThreshold = 0.5;
+            invalidEpochs = nanPercPerEpoch > nanThreshold;
+
+            % Warn if significant data loss
+            percInvalid = 100 * sum(invalidEpochs) / length(invalidEpochs);
+            if percInvalid > 10
+                warning('Sleep scoring: %.1f%% of epochs have >%.0f%% NaN and will be excluded', ...
+                    percInvalid, nanThreshold*100);
+            end
+
+            data(isnan(data)) = 0; % so spectrogram works
+
             [S,F,T,P]  = spectrogram(data,window,0,[0.5:0.2:obj.flimits(2)],obj.samplingRate,'yaxis');
             diffSamples = obj.minDistBetweenEvents/diff(T(1:2)); %samples
-            
+
             relevantIndices = find(F > obj.deltaRangeMin & F < obj.deltaRangeMax);
             P_delta = movsum(sum(P(relevantIndices,:)),7);
-            
-            thSleepInclusion = prctile(P_delta,obj.NREMprctile);
-            thREMInclusion = prctile(P_delta,obj.REMprctile);
-            
+
+            % Mark invalid epochs in power measures
+            validLength = min(length(invalidEpochs), length(P_delta));
+            P_delta(invalidEpochs(1:validLength)) = NaN;
+
+            % Thresholds computed using only valid epochs (non-NaN)
+            thSleepInclusion = prctile(P_delta(~isnan(P_delta)),obj.NREMprctile);
+            thREMInclusion = prctile(P_delta(~isnan(P_delta)),obj.REMprctile);
+
             %find points which pass the peak threshold
-            
-            meanSleep = mean(P_delta);
-            stdSleep = std(P_delta);
+
+            meanSleep = nanmean(P_delta);
+            stdSleep = nanstd(P_delta);
             detectionThresholdSD = 1.5;
-            
+
             pointsPassedThresh = ((P_delta-meanSleep)/stdSleep > detectionThresholdSD);
             pointsBelowThresh = ((P_delta-meanSleep)/stdSleep < detectionThresholdSD);
-            
+
+            % Initial threshold decisions
             pointsPassedSleepThresh = P_delta > thSleepInclusion;
             pointsPassedREMThresh = P_delta < thREMInclusion;
-            
+
+            % Force invalid epochs to be unclassified (0)
+            validLength = min(length(invalidEpochs), length(pointsPassedSleepThresh));
+            pointsPassedSleepThresh(invalidEpochs(1:validLength)) = 0;
+            pointsPassedREMThresh(invalidEpochs(1:validLength)) = 0;
+
             relevantSpIndices = find(F > obj.spRangeMin & F < obj.spRangeMax);
             P_sp = movsum(sum(P(relevantSpIndices,:)),5);
-            
+            P_sp(invalidEpochs(1:validLength)) = NaN;
+
             figure_name_out = sprintf('sleepScore_process_%s_E%d_%s',header.id,header.experimentNum, LocalHeader.origName);
             figure('Name', figure_name_out,'NumberTitle','off');
             set(gcf,'PaperUnits','centimeters','PaperPosition',[0.2 0.2 25 35]); % this size is the maximal to fit on an A4 paper when printing to PDF
@@ -118,15 +158,21 @@ classdef sleepScoring_iEEG < handle
             
             %% Compare threshold-based sleep-scoring to a data-driven cluster approach
             D1 = [P_delta(:), P_sp(:)];
-            gm = fitgmdist(D1,2);
-            P = posterior(gm,D1);
+            % only use rows with complete data (and keep alignment)
+            valid = all(~isnan(D1), 2);
+            N = min(length(valid), length(invalidEpochs));
+            valid(1:N) = valid(1:N) & ~invalidEpochs(1:N)';
+
+            gm = fitgmdist(D1(valid,:),2);
+            P = posterior(gm,D1(valid,:));
             C1 = find(P(:,1)>P(:,2));
             C2 = find(P(:,2)>P(:,1));
             Svec = zeros(1,length(D1));
+            valid_idx = find(valid);
             if gm.mu(1) > gm.mu(2)
-                Svec(C1) = 1;
+                Svec(valid_idx(C1)) = 1;
             else
-                Svec(C2) = 1;
+                Svec(valid_idx(C2)) = 1;
             end
             
             hold on
@@ -151,8 +197,16 @@ classdef sleepScoring_iEEG < handle
                     else
                         data_merge = ~Svec;
                     end
-                    
+
                 end
+
+                % Never allow invalid epochs to be included or bridged across
+                validLength = min(length(invalidEpochs), length(data_merge));
+                data_merge(invalidEpochs(1:validLength)) = 0;
+
+                % Treat NaN epochs as not passing threshold (set to 0)
+                data_merge(isnan(data_merge)) = 0;
+
                 diffStartEnd = diff(data_merge);
                 %events are defined by sequences which have a peak above
                 %detectionThresholdSD and a duration within the limits of
@@ -260,6 +314,10 @@ classdef sleepScoring_iEEG < handle
             sleep_score_vec(1:T_ends(1)*obj.samplingRate) = pointsPassedSleepThresh(1);
             
             for iEpoch = 2:length(T_ends)
+                % Skip invalid epochs (leave as 0 = unscored)
+                if iEpoch <= length(invalidEpochs) && invalidEpochs(iEpoch)
+                    continue;
+                end
                 if(pointsPassedSleepThresh(iEpoch))
                     sleep_score_vec(T_ends(iEpoch-1)*obj.samplingRate+1:T_ends(iEpoch)*obj.samplingRate) = obj.NREM_CODE;
                 elseif pointsPassedREMThresh(iEpoch)
@@ -268,7 +326,7 @@ classdef sleepScoring_iEEG < handle
             end
             
             save(sprintf('sleepScore_%s_%d_%s',header.id,header.experimentNum,LocalHeader.origName),...
-                'T','F','P2','header','sleep_score_vec','obj','P_delta','pointsPassedSleepThresh','pointsPassedREMThresh')
+                'T','F','P2','header','sleep_score_vec','obj','P_delta','pointsPassedSleepThresh','pointsPassedREMThresh','invalidEpochs','nanPercPerEpoch')
             
             if obj.PLOT_FIG
                 
