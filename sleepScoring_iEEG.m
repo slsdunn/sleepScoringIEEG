@@ -197,8 +197,8 @@ classdef sleepScoring_iEEG < handle
             end
             
             hold on
-            plot(T(pointsPassedSleepThresh),25,'.','markersize',5,'color','w')
-            plot(T(logical(Svec)),20,'.','markersize',5,'color','r')
+            plot(T(pointsPassedSleepThresh),25*ones(1,sum(pointsPassedSleepThresh)),'.','markersize',5,'color','w')
+            plot(T(logical(Svec)),20*ones(1,sum(logical(Svec))),'.','markersize',5,'color','r')
             legend('P delta','P spindle','TH1','TH2')
             title(sprintf('white - sleep scoring based on delta TH, red - based on clustering delta+spindle, diff = %2.2f%%',...
                 100*sum(pointsPassedSleepThresh - Svec)/length(Svec)))
@@ -265,7 +265,7 @@ classdef sleepScoring_iEEG < handle
                     nextInd = find(data_merge(endCurrEvent+1:end),1,'first')+endCurrEvent;
                     if (nextInd>=length(diffStartEnd)); nextInd = []; end
                 end
-                if ~sum(data_merge(EventsMinLimit(end):end) == 0)
+                if ~isempty(EventsMinLimit) && ~sum(data_merge(EventsMinLimit(end):end) == 0)
                     EventsMaxLimit = [EventsMaxLimit; length(data_merge)];
                 end
                 
@@ -418,8 +418,8 @@ classdef sleepScoring_iEEG < handle
                 
                 hold on
                 xData2 = linspace(start_time,end_time,length(T));
-                plot(xData2(logical(pointsPassedSleepThresh)),20,'.r','markersize',msz)
-                plot(xData2(logical(pointsPassedREMThresh)),18,'.k','markersize',msz)
+                plot(xData2(logical(pointsPassedSleepThresh)),20*ones(1,sum(logical(pointsPassedSleepThresh))),'.r','markersize',msz)
+                plot(xData2(logical(pointsPassedREMThresh)),18*ones(1,sum(logical(pointsPassedREMThresh))),'.k','markersize',msz)
                 
                 xlabel('t (hh:mm)')
                 ylabel('f (Hz)')
@@ -446,9 +446,15 @@ classdef sleepScoring_iEEG < handle
                     
                     a_data = a_data - mean(a_data);
                     freq = 0:obj.samplingRate/2;
-                    WIN = min(500,length(a_data));
-                    NOVERLAP = min(400,WIN/2);
-                    [pxx1, f1] = pwelch(a_data,WIN,NOVERLAP,freq,obj.samplingRate);
+                    if length(a_data) < 2
+                        % stage absent (e.g. no wake outside the NREM range) - plot as NaN
+                        pxx1 = nan(length(freq),1);
+                        f1 = freq(:);
+                    else
+                        WIN = min(500,length(a_data));
+                        NOVERLAP = min(400,floor(WIN/2));
+                        [pxx1, f1] = pwelch(a_data,WIN,NOVERLAP,freq,obj.samplingRate);
+                    end
                     SLEEP_properties{ii_a}.pxx1 = pxx1;
                     SLEEP_properties{ii_a}.f1 = f1;
                     
@@ -475,9 +481,14 @@ classdef sleepScoring_iEEG < handle
                 IDX.NREM_length_min = 2;
                 IDX.REM_length_min = 3;
                 SLEEP_properties_stats.IDX = IDX;
-                SLEEP_properties_stats.STATS(IDX.sleep_length_min) = (endInd-startInd)/(60*obj.samplingRate *60);
-                SLEEP_properties_stats.STATS(IDX.NREM_length_min) = 100*sum(sleep_score_vec == obj.NREM_CODE)/(endInd-startInd);
-                SLEEP_properties_stats.STATS(IDX.REM_length_min) = 100*sum(sleep_score_vec == obj.REM_CODE)/(endInd-startInd);
+                if isempty(startInd)
+                    % no NREM scored - sleep range undefined
+                    SLEEP_properties_stats.STATS = nan(1,3);
+                else
+                    SLEEP_properties_stats.STATS(IDX.sleep_length_min) = (endInd-startInd)/(60*obj.samplingRate *60);
+                    SLEEP_properties_stats.STATS(IDX.NREM_length_min) = 100*sum(sleep_score_vec == obj.NREM_CODE)/(endInd-startInd);
+                    SLEEP_properties_stats.STATS(IDX.REM_length_min) = 100*sum(sleep_score_vec == obj.REM_CODE)/(endInd-startInd);
+                end
                 
                 text(0,0.6,sprintf('sleep length = %2.2fh',SLEEP_properties_stats.STATS(IDX.sleep_length_min)))
                 text(0,0.5,sprintf('NREM = %2.2f%%',SLEEP_properties_stats.STATS(IDX.NREM_length_min)))
